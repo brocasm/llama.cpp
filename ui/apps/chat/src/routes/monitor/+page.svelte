@@ -40,6 +40,7 @@
 		prompt_ms: number;
 		decode_ms: number;
 		decode_tok_s: number;
+		prefill_tok_s: number;
 		error_message: string | null;
 	}
 
@@ -225,6 +226,7 @@
 						<TableHead>finish</TableHead>
 						<TableHead class="text-right">prompt</TableHead>
 						<TableHead class="text-right">cached</TableHead>
+						<TableHead class="text-right">prefill tok/s</TableHead>
 						<TableHead class="text-right">generated</TableHead>
 						<TableHead class="text-right">tok/s</TableHead>
 					</TableRow>
@@ -237,6 +239,7 @@
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
 							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
 							<TableCell class="text-right tabular-nums">{r.cached_tokens}</TableCell>
+							<TableCell class="text-right tabular-nums">{fmt(r.prefill_tok_s, 1)}</TableCell>
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
 							<TableCell class="text-right tabular-nums">{fmt(r.decode_tok_s, 1)}</TableCell>
 						</TableRow>
