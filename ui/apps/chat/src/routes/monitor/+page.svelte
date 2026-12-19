@@ -106,6 +106,12 @@
 
 	const fmt = (n: number, digits = 1) =>
 		Number.isFinite(n) ? n.toFixed(digits) : '—';
+	const fmtCount = (n: number) => {
+		if (!Number.isFinite(n)) return '—';
+		if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+		if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+		return String(n);
+	};
 	const agg = (a: Aggregate | undefined, key: keyof Aggregate) =>
 		a && a.n > 0 ? fmt(a[key] as number) : '—';
 	const timeLabel = (epoch: number) =>
@@ -210,70 +216,99 @@
 
 		{#if progress}
 			<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				<!-- Progression: arc double concentrique -->
-				<div class="card-surface rounded-xl p-4 flex gap-4 items-center">
-					<svg viewBox="0 0 64 64" width="80" height="80" fill="none" class="shrink-0">
-						<circle cx="32" cy="32" r="28" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
-						<circle cx="32" cy="32" r="20" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
-						<circle
-							cx="32"
-							cy="32"
-							r="28"
-							stroke="#79c0ff"
-							stroke-width="4"
-							stroke-dasharray={OUTER_CIRC}
-							stroke-dashoffset={OUTER_CIRC * (1 - (progress.isReading ? progress.readPct : 100) / 100)}
-							stroke-linecap="round"
-							transform="rotate(-90 32 32)"
-							class="transition-[stroke-dashoffset] duration-300"
-						/>
-						<circle
-							cx="32"
-							cy="32"
-							r="20"
-							stroke="#7ee787"
-							stroke-width="4"
-							stroke-dasharray={INNER_CIRC}
-							stroke-dashoffset={INNER_CIRC * (1 - (progress.isGenerating ? progress.genPct : 0) / 100)}
-							stroke-linecap="round"
-							transform="rotate(-90 32 32)"
-							class="transition-[stroke-dashoffset] duration-300"
-						/>
-					</svg>
-					<div class="flex flex-col gap-2 min-w-0">
-						<div class="flex items-center gap-2">
-							<span class="text-body-sm font-semibold">{progress.live.state}</span>
-							<Badge variant={progress.live.busy ? 'warning' : 'success'}>
-								{progress.live.busy ? 'busy' : 'idle'}
-							</Badge>
-						</div>
-						<div class="flex items-center gap-2 text-body-sm">
-							<span class="text-[#79c0ff] font-semibold w-16 shrink-0">prefill</span>
-							<span class="tabular-nums">
-								{(progress.live.prompt_processed ?? 0).toLocaleString()} / {(progress.live.prompt_total ?? progress.live.prompt_tokens ?? 0).toLocaleString()} tokens
-							</span>
-							<span class="text-muted-foreground">{progress.readPct}%</span>
-						</div>
-						<div class="flex items-center gap-2 text-body-sm">
-							<span class="text-[#7ee787] font-semibold w-16 shrink-0">decode</span>
-							<span class="tabular-nums">
-								{(progress.live.generated ?? 0).toLocaleString()} / {progress.live.max_output_tokens?.toLocaleString() ?? '—'} tokens
-							</span>
-							<span class="text-muted-foreground">{progress.genPct}%</span>
+				<!-- Work in progress: arc double concentrique -->
+				<div class="card-surface rounded-xl p-4 flex flex-col gap-3">
+					<h2 class="text-label font-semibold">Work in progress</h2>
+					<div class="flex gap-4 items-center">
+						<svg viewBox="0 0 64 64" width="104" height="104" fill="none" class="shrink-0">
+							<circle cx="32" cy="32" r="28" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
+							<circle cx="32" cy="32" r="20" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
+							<circle
+								cx="32"
+								cy="32"
+								r="28"
+								stroke="#79c0ff"
+								stroke-width="4"
+								stroke-dasharray={OUTER_CIRC}
+								stroke-dashoffset={OUTER_CIRC * (1 - (progress.isReading ? progress.readPct : 100) / 100)}
+								stroke-linecap="round"
+								transform="rotate(-90 32 32)"
+								class="transition-[stroke-dashoffset] duration-300"
+							/>
+							<circle
+								cx="32"
+								cy="32"
+								r="20"
+								stroke="#7ee787"
+								stroke-width="4"
+								stroke-dasharray={INNER_CIRC}
+								stroke-dashoffset={INNER_CIRC * (1 - (progress.isGenerating ? progress.genPct : 0) / 100)}
+								stroke-linecap="round"
+								transform="rotate(-90 32 32)"
+								class="transition-[stroke-dashoffset] duration-300"
+							/>
+							<text x="32" y="30" text-anchor="middle" class="fill-foreground text-[9px] font-semibold tabular-nums">
+								{fmt(progress.live.tok_s, 1)}
+							</text>
+							<text x="32" y="40" text-anchor="middle" class="fill-muted-foreground text-[6px]">
+								{progress.isReading ? 'prefill tok/s' : progress.isGenerating ? 'decode tok/s' : 'idle'}
+							</text>
+						</svg>
+						<div class="flex flex-col gap-2 min-w-0 flex-1 text-right">
+							<div class="flex items-center gap-2 justify-end">
+								<Badge variant={progress.live.busy ? 'warning' : 'success'}>
+									{progress.live.busy ? 'busy' : 'idle'}
+								</Badge>
+								<span class="text-body-sm font-semibold">{progress.live.state}</span>
+							</div>
+							<div class="flex items-center gap-2 text-body-sm justify-end">
+								<span class="tabular-nums">
+									{(progress.live.prompt_processed ?? 0).toLocaleString()} / {(progress.live.prompt_total ?? progress.live.prompt_tokens ?? 0).toLocaleString()} tokens
+								</span>
+								<span class="text-muted-foreground">{progress.readPct}%</span>
+								<span class="text-[#79c0ff] font-semibold">prefill</span>
+							</div>
+							<div class="flex items-center gap-2 text-body-sm justify-end">
+								<span class="tabular-nums">
+									{(progress.live.generated ?? 0).toLocaleString()} / {progress.live.max_output_tokens?.toLocaleString() ?? '—'} tokens
+								</span>
+								<span class="text-muted-foreground">{progress.genPct}%</span>
+								<span class="text-[#7ee787] font-semibold">decode</span>
+							</div>
+							<div class="flex items-center gap-2 text-body-sm justify-end text-muted-foreground">
+								<span class="tabular-nums">
+									{(progress.live.prompt_tokens ?? 0).toLocaleString()} / {(snapshot?.engine?.max_context ?? 0).toLocaleString()} context
+								</span>
+							</div>
 						</div>
 					</div>
 				</div>
 
-				<!-- Tokens cumulés -->
-				<div class="card-surface rounded-xl p-4 flex flex-col gap-2">
-					<div class="text-caption text-muted-foreground">Tokens cumulés</div>
-					<div class="text-heading tabular-nums">
-						{(snapshot.totals.prompt_tokens + snapshot.totals.output_tokens).toLocaleString()}
-					</div>
-					<div class="flex gap-4 text-body-sm text-muted-foreground">
-						<span>Prompt <b class="text-foreground tabular-nums">{snapshot.totals.prompt_tokens.toLocaleString()}</b></span>
-						<span>Décodés <b class="text-foreground tabular-nums">{snapshot.totals.output_tokens.toLocaleString()}</b></span>
-						<span>Cache <b class="text-foreground tabular-nums">{snapshot.totals.cached_tokens.toLocaleString()}</b></span>
+				<!-- Cumulative tokens -->
+				<div class="card-surface rounded-xl p-4 flex flex-col gap-3">
+					<h2 class="text-label font-semibold">Cumulative tokens</h2>
+					<div class="text-heading tabular-nums">{fmtCount(snapshot.totals.prompt_tokens + snapshot.totals.output_tokens)}</div>
+					<div class="grid grid-cols-2 gap-2 text-body-sm">
+						<div class="flex flex-col">
+							<span class="text-caption text-muted-foreground">Prompt</span>
+							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.prompt_tokens)}</span>
+						</div>
+						<div class="flex flex-col">
+							<span class="text-caption text-muted-foreground">Decoded</span>
+							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.output_tokens)}</span>
+						</div>
+						<div class="flex flex-col">
+							<span class="text-caption text-muted-foreground">Cache</span>
+							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.cached_tokens)}</span>
+						</div>
+						<div class="flex flex-col">
+							<span class="text-caption text-muted-foreground">Cache usage</span>
+							<span class="font-semibold tabular-nums">
+								{snapshot.totals.prompt_tokens > 0
+									? ((snapshot.totals.cached_tokens / snapshot.totals.prompt_tokens) * 100).toFixed(1) + '%'
+									: '—'}
+							</span>
+						</div>
 					</div>
 				</div>
 			</div>
