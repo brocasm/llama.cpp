@@ -319,19 +319,19 @@
 				<h2 class="text-label font-semibold">Recent activity</h2>
 				<Select onValueChange={(value) => (logFilter = value)} type="single" value={logFilter}>
 					<SelectTrigger class="h-8 rounded-md px-3 text-body-sm">
-						{logFilter || 'Toutes'}
+						{logFilter || 'All'}
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem label="Toutes" value="">Toutes</SelectItem>
-						<SelectItem label="Erreurs" value="error">Erreurs</SelectItem>
-						<SelectItem label="Déconnexions" value="disconnect">Déconnexions</SelectItem>
-						<SelectItem label="Rejets" value="rejected">Rejets</SelectItem>
+						<SelectItem label="All" value="">All</SelectItem>
+						<SelectItem label="Errors" value="error">Errors</SelectItem>
+						<SelectItem label="Disconnects" value="disconnect">Disconnects</SelectItem>
+						<SelectItem label="Rejected" value="rejected">Rejected</SelectItem>
 					</SelectContent>
 				</Select>
 				<Input
 					bind:value={logQuery}
 					class="h-8 rounded-md px-3 text-body-sm"
-					placeholder="id ou message..."
+					placeholder="id or message..."
 					type="search"
 				/>
 				<span class="text-caption text-muted-foreground tabular-nums ml-auto">{logCounts}</span>
@@ -382,7 +382,9 @@
 							<TableCell class="tabular-nums">{timeLabel(r.time)}</TableCell>
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
 							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
-							<TableCell class="text-right tabular-nums">{r.cached_tokens}</TableCell>
+							<TableCell class={`text-right tabular-nums ${r.cached_tokens === 0 ? 'text-fg-danger' : ''}`}>
+								{r.cached_tokens === 0 ? '0 (full read)' : r.cached_tokens}
+							</TableCell>
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
 							<TableCell class="text-right tabular-nums">{fmt(r.prefill_tok_s, 1)}</TableCell>
 							<TableCell class="text-right tabular-nums">{fmt(r.decode_tok_s, 1)}</TableCell>
@@ -393,8 +395,8 @@
 		</div>
 
 		<div class="flex items-center justify-between text-caption text-muted-foreground pt-2">
-			<span>Mis à jour {lastUpdated || '—'}</span>
-			<span>Rafraîchissement auto {POLL_MS / 1000} s</span>
+			<span>Updated {lastUpdated || '—'}</span>
+			<span>Auto-refresh every {POLL_MS / 1000} s</span>
 		</div>
 	{:else}
 		<Empty>
