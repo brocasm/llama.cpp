@@ -17,7 +17,10 @@
 		Trigger as SelectTrigger
 	} from '@ggml-org/llama-ui/ui/select';
 	import { APP_NAME } from '#lib/constants/index.ts';
+	import { MONITOR_DROPS_ENABLED_LOCALSTORAGE_KEY } from '#lib/constants/storage.constants.ts';
 	import { apiFetch } from '#lib/utils/index.ts';
+	import { browser } from '$app/env';
+	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import { onMount } from 'svelte';
 
 	interface Aggregate {
@@ -164,9 +167,71 @@
 		return { isReading, isGenerating, readPct, genPct, live };
 	});
 
-	// SVG arcs: outer r=28 (circ=175.9), inner r=20 (circ=125.7)
-	const OUTER_CIRC = 175.9;
-	const INNER_CIRC = 125.7;
+	// Citron (variant B): stretched fruit, on-curve bbox 6-122 x 22-88 (~1.6:1).
+	// Juice, outline and clip all share CITRON_PATH.
+	const CITRON_PATH =
+		'M 6 54 C 3.5 46 10.9 38 20.8 35 C 25.7 27 38.1 22 50.4 22 C 56.6 17 71.4 17 77.5 22 C 89.9 20 102.2 25 109.7 32 C 120.7 37 125.7 47 122 55 C 126.9 62 119.5 72 110.9 77 C 103.5 84 91.1 89 77.5 88 C 68.9 94 52.9 92 45.5 86 C 33.1 86 19.6 79 17.1 71 C 7.2 67 4.8 60 6 54 Z';
+	const LEAF_PATH = 'M 62 20 C 56 9 44 4 33 6 C 37 16 49 21 62 20 Z';
+	const CITRON_YELLOW = 'oklch(0.82 0.17 95)';
+	const JUICE_H = 77; // fruit y 17-94
+	const DROP_DELAYS = [0, 0.45, 0.9, 1.3, 1.7];
+
+	// Lerp the displayed drop duration toward the target so poll jumps stay smooth.
+	let dropDur = $state(1.5);
+	let dropTargetDur = 1.5;
+	let dropsEnabled = $state(readDropsEnabled());
+
+	function readDropsEnabled(): boolean {
+		if (!browser) return true;
+		return localStorage.getItem(MONITOR_DROPS_ENABLED_LOCALSTORAGE_KEY) !== 'false';
+	}
+
+	function setDropsEnabled(enabled: boolean) {
+		dropsEnabled = enabled;
+		if (browser) {
+			localStorage.setItem(MONITOR_DROPS_ENABLED_LOCALSTORAGE_KEY, enabled ? 'true' : 'false');
+		}
+	}
+
+	$effect(() => {
+		// Drop speed follows the phase mean (stable), not the live tok/s (jumps).
+		const stats = snapshot?.stats;
+		const mean = progress?.isReading
+			? stats?.prompt_tok_s?.mean ?? 0
+			: progress?.isGenerating
+				? stats?.decode_tok_s?.mean ?? 0
+				: 0;
+		dropTargetDur = mean > 0 ? Math.min(2.5, Math.max(1.0, 300 / mean)) : 1.5;
+	});
+
+	$effect(() => {
+		let raf = requestAnimationFrame(function tick() {
+			dropDur += (dropTargetDur - dropDur) * 0.2;
+			raf = requestAnimationFrame(tick);
+		});
+		return () => cancelAnimationFrame(raf);
+	});
+
+	const juicePct = $derived(
+		progress?.isReading ? progress.readPct : progress?.isGenerating ? progress.genPct : 0
+	);
+	const juiceY = $derived(JUICE_H * (1 - juicePct / 100));
+	const leafFill = $derived(
+		progress?.isReading
+			? 'var(--fill-info)'
+			: progress?.isGenerating
+				? 'var(--fill-success)'
+				: 'var(--fg-muted)'
+	);
+	const dropState = $derived(
+		!dropsEnabled || !progress?.isReading && !progress?.isGenerating ? 'paused' : 'running'
+	);
+	const citronLabel = $derived.by(() => {
+		if (!progress) return 'idle';
+		const label = progress.isReading ? 'prefill' : progress.isGenerating ? 'decode' : 'idle';
+		return `${label} ${juicePct} %, ${fmt(progress.live.tok_s, 1)} tok/s`;
+	});
+
 </script>
 
 <svelte:head>
@@ -228,49 +293,78 @@
 
 		{#if progress}
 			<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				<!-- Work in progress: arc double concentrique -->
+				<!-- Work in progress: citron (variante B) -->
 				<div class="card-surface rounded-xl p-4 flex flex-col gap-3">
-					<h2 class="text-label font-semibold">Work in progress</h2>
+					<div class="flex items-center justify-between">
+						<h2 class="text-label font-semibold">Work in progress</h2>
+						<label class="flex items-center gap-2 text-caption text-muted-foreground">
+							<Switch
+								checked={dropsEnabled}
+								onCheckedChange={(checked) => setDropsEnabled(checked)}
+								aria-label="Juice drops"
+							/>
+							Juice drops
+						</label>
+					</div>
 					<div class="flex gap-4 items-center">
-						<svg viewBox="0 0 64 64" width="104" height="104" fill="none" class="shrink-0">
-							<circle cx="32" cy="32" r="28" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
-							<circle cx="32" cy="32" r="20" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
-							<circle
-								cx="32"
-								cy="32"
-								r="28"
-								stroke="var(--fill-info)"
-								stroke-width="4"
-								stroke-dasharray={OUTER_CIRC}
-								stroke-dashoffset={OUTER_CIRC * (1 - (progress.isReading ? progress.readPct : 100) / 100)}
-								stroke-linecap="round"
-								transform="rotate(-90 32 32)"
-								class="transition-[stroke-dashoffset] duration-300"
-							/>
-							<circle
-								cx="32"
-								cy="32"
-								r="20"
-								stroke="var(--fill-success)"
-								stroke-width="4"
-								stroke-dasharray={INNER_CIRC}
-								stroke-dashoffset={INNER_CIRC * (1 - (progress.isGenerating ? progress.genPct : 0) / 100)}
-								stroke-linecap="round"
-								transform="rotate(-90 32 32)"
-								class="transition-[stroke-dashoffset] duration-300"
-							/>
-							<text x="32" y="30" text-anchor="middle" class="fill-foreground text-[9px] font-semibold tabular-nums">
+						<div class="flex flex-col items-center gap-1 shrink-0">
+							<svg viewBox="0 0 133 126" width="130" height="123" fill="none" role="img" aria-label={citronLabel}>
+								<defs>
+									<clipPath id="citron-juice-clip">
+										<path d={CITRON_PATH} />
+									</clipPath>
+								</defs>
+								<!-- static clip: the juice rect translates inside it, it never spills out -->
+								<g clip-path="url(#citron-juice-clip)">
+									<rect
+										x="0"
+										y="17"
+										width="133"
+										height={JUICE_H}
+										fill={CITRON_YELLOW}
+										style="transform: translateY({juiceY}px);"
+										class="citron-juice"
+									/>
+								</g>
+								<path d={CITRON_PATH} stroke="currentColor" stroke-opacity="0.25" stroke-width="2" />
+								<path d={LEAF_PATH} fill={leafFill} class="citron-leaf" />
+								<g
+									class="citron-drops"
+									class:hidden={!dropsEnabled || (!progress?.isReading && !progress?.isGenerating)}
+									style="--drop-dur: {dropDur}s; --drop-state: {dropState};"
+								>
+									{#each DROP_DELAYS as delay, i (i)}
+										<circle
+											class="citron-drop"
+											cx={[25, 48, 70, 92, 110][i]}
+											cy="98"
+											r={i % 2 ? 2.5 : 3}
+											fill={CITRON_YELLOW}
+											style="animation-delay: {delay}s;"
+										/>
+									{/each}
+								</g>
+							</svg>
+							<div class="text-body font-semibold tabular-nums min-w-[7ch] text-center">
 								{fmt(progress.live.tok_s, 1)}
-							</text>
-							<text x="32" y="40" text-anchor="middle" class="fill-muted-foreground text-[6px]">
-								{progress.isReading ? 'prefill tok/s' : progress.isGenerating ? 'decode tok/s' : 'idle'}
-							</text>
-						</svg>
+								<span class="text-caption text-muted-foreground font-normal"> tok/s</span>
+							</div>
+						</div>
 						<div class="flex flex-col gap-2 min-w-0 flex-1 text-right">
 							<div class="flex items-center gap-2 justify-end">
-								<Badge variant={progress.live.busy ? 'warning' : 'success'}>
-									{progress.live.busy ? 'busy' : 'idle'}
-								</Badge>
+								<span
+									class="size-2 rounded-full transition-colors duration-400 motion-reduce:transition-none"
+									style="background: {progress.isReading ? 'var(--fill-info)' : 'var(--fg-muted)'};"
+								></span>
+								<span
+									class="size-2 rounded-full transition-colors duration-400 motion-reduce:transition-none"
+									style="background: {progress.isGenerating ? 'var(--fill-success)' : 'var(--fg-muted)'};"
+								></span>
+								<span aria-live="polite">
+									<Badge variant={progress.live.busy ? 'warning' : 'success'}>
+										{progress.live.busy ? 'busy' : 'idle'}
+									</Badge>
+								</span>
 								<span class="text-body-sm font-semibold">
 									{progress.live.phase ?? progress.live.state}
 								</span>
@@ -428,3 +522,47 @@
 		</Empty>
 	{/if}
 </div>
+
+<style>
+	.citron-juice {
+		transition: transform 300ms;
+	}
+
+	.citron-leaf {
+		transition: fill 400ms;
+	}
+
+	.citron-drop {
+		animation: citron-fall var(--drop-dur, 1.5s) ease-in infinite;
+		animation-play-state: var(--drop-state, running);
+	}
+
+	@keyframes citron-fall {
+		0% {
+			transform: translateY(0);
+			opacity: 0;
+		}
+		15% {
+			opacity: 1;
+		}
+		80% {
+			opacity: 1;
+		}
+		100% {
+			transform: translateY(20px);
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.citron-juice,
+		.citron-leaf {
+			transition: none;
+		}
+
+		.citron-drop {
+			animation: none;
+			opacity: 0.6;
+		}
+	}
+</style>
