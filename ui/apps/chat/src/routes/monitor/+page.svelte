@@ -1,0 +1,255 @@
+<script lang="ts">
+	import { Badge } from '@ggml-org/llama-ui/ui/badge';
+	import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@ggml-org/llama-ui/ui/empty';
+	import {
+		Body as TableBody,
+		Cell as TableCell,
+		Head as TableHead,
+		Header as TableHeader,
+		Root as Table,
+		Row as TableRow
+	} from '@ggml-org/llama-ui/ui/table';
+	import { Input } from '@ggml-org/llama-ui/ui/input';
+	import {
+		Content as SelectContent,
+		Item as SelectItem,
+		Root as Select,
+		Trigger as SelectTrigger
+	} from '@ggml-org/llama-ui/ui/select';
+	import { APP_NAME } from '#lib/constants/index.ts';
+	import { apiFetch } from '#lib/utils/index.ts';
+	import { onMount } from 'svelte';
+
+	interface Aggregate {
+		mean: number;
+		median: number;
+		p95: number;
+		min: number;
+		max: number;
+		n: number;
+	}
+
+	interface MetricsRequest {
+		id: string;
+		time: number;
+		duration_s: number;
+		finish: string;
+		prompt_tokens: number;
+		cached_tokens: number;
+		output_tokens: number;
+		prompt_ms: number;
+		decode_ms: number;
+		decode_tok_s: number;
+		error_message: string | null;
+	}
+
+	interface MetricsSnapshot {
+		engine: { model: string };
+		live: { state: string; busy: boolean; elapsed_s: number; generated: number; tok_s: number };
+		requests: MetricsRequest[];
+		requests_kept: number;
+		stats: { decode_tok_s: Aggregate; prompt_tok_s: Aggregate };
+		finish_counts: Record<string, number>;
+	}
+
+	const POLL_MS = 2000;
+	const REQUEST_LIMIT = 100;
+	const LOG_LIMIT = 20;
+	const NOTEWORTHY = ['error', 'disconnect', 'rejected'];
+
+	let snapshot = $state<MetricsSnapshot | null>(null);
+	let logFilter = $state('');
+	let logQuery = $state('');
+	let timer: ReturnType<typeof setInterval> | undefined;
+
+	async function poll() {
+		try {
+			snapshot = await apiFetch<MetricsSnapshot>('/metrics?all_requests=true');
+		} catch {
+			// keep the previous snapshot on poll failures
+		}
+	}
+
+	onMount(() => {
+		void poll();
+		timer = setInterval(poll, POLL_MS);
+		return () => clearInterval(timer);
+	});
+
+	const finishVariant = (finish: string) =>
+		finish === 'error' || finish === 'rejected'
+			? 'danger'
+			: finish === 'disconnect'
+				? 'warning'
+				: finish === 'stop'
+					? 'success'
+					: 'secondary';
+
+	const fmt = (n: number, digits = 1) =>
+		Number.isFinite(n) ? n.toFixed(digits) : '—';
+	const agg = (a: Aggregate | undefined, key: keyof Aggregate) =>
+		a && a.n > 0 ? fmt(a[key] as number) : '—';
+	const timeLabel = (epoch: number) =>
+		epoch ? new Date(epoch * 1000).toLocaleTimeString() : '—';
+
+	const logEntries = $derived.by(() => {
+		if (!snapshot) return [];
+		const q = logQuery.trim().toLowerCase();
+		return snapshot.requests
+			.filter((r) => NOTEWORTHY.includes(r.finish))
+			.filter((r) => !logFilter || r.finish === logFilter)
+			.filter(
+				(r) =>
+					!q ||
+					r.id.toLowerCase().includes(q) ||
+					(r.error_message || '').toLowerCase().includes(q)
+			)
+			.slice(0, LOG_LIMIT);
+	});
+
+	const logCounts = $derived.by(() => {
+		if (!snapshot) return '';
+		const counts = snapshot.finish_counts;
+		return NOTEWORTHY.map((k) => `${k} ${counts[k] || 0}`).join('  ·  ');
+	});
+</script>
+
+<svelte:head>
+	<title>Monitor - {APP_NAME}</title>
+</svelte:head>
+
+<div class="mx-auto flex h-dvh w-full max-w-7xl flex-col gap-6 px-4 pt-(--page-top) md:px-8 md:pt-6">
+	<div class="flex items-start gap-4">
+		<div class="flex min-w-0 flex-col gap-1">
+			<h1 class="text-heading tracking-tight">Monitor</h1>
+			<p class="text-body-sm text-muted-foreground">
+				Live engine state and recent requests, polled every {POLL_MS / 1000} seconds.
+			</p>
+		</div>
+		{#if snapshot}
+			<Badge variant={snapshot.live.busy ? 'warning' : 'success'} class="ml-auto">
+				{snapshot.live.state}
+			</Badge>
+		{/if}
+	</div>
+
+	{#if snapshot}
+		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Model</div>
+				<div class="text-body-sm font-semibold truncate" title={snapshot.engine.model}>
+					{snapshot.engine.model}
+				</div>
+			</div>
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Requests kept</div>
+				<div class="text-body-sm font-semibold tabular-nums">{snapshot.requests_kept}</div>
+			</div>
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Last wall time</div>
+				<div class="text-body-sm font-semibold tabular-nums">
+					{fmt(snapshot.requests[0]?.duration_s ?? 0, 2)} s
+				</div>
+			</div>
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Decode mean</div>
+				<div class="text-body-sm font-semibold tabular-nums">
+					{agg(snapshot.stats.decode_tok_s, 'mean')} tok/s
+				</div>
+			</div>
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Decode p95</div>
+				<div class="text-body-sm font-semibold tabular-nums">
+					{agg(snapshot.stats.decode_tok_s, 'p95')} tok/s
+				</div>
+			</div>
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Prompt mean</div>
+				<div class="text-body-sm font-semibold tabular-nums">
+					{agg(snapshot.stats.prompt_tok_s, 'mean')} tok/s
+				</div>
+			</div>
+		</div>
+
+		<section class="card-surface rounded-xl p-4 flex flex-col gap-3">
+			<div class="flex items-center gap-3 flex-wrap">
+				<h2 class="text-label font-semibold">Logs</h2>
+				<Select onValueChange={(value) => (logFilter = value)} type="single" value={logFilter}>
+					<SelectTrigger class="h-8 rounded-md px-3 text-body-sm">
+						{logFilter || 'Toutes'}
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem label="Toutes" value="">Toutes</SelectItem>
+						<SelectItem label="Erreurs" value="error">Erreurs</SelectItem>
+						<SelectItem label="Déconnexions" value="disconnect">Déconnexions</SelectItem>
+						<SelectItem label="Rejets" value="rejected">Rejets</SelectItem>
+					</SelectContent>
+				</Select>
+				<Input
+					bind:value={logQuery}
+					class="h-8 rounded-md px-3 text-body-sm"
+					placeholder="id ou message..."
+					type="search"
+				/>
+				<span class="text-caption text-muted-foreground tabular-nums ml-auto">{logCounts}</span>
+			</div>
+			{#if logEntries.length}
+				<div class="flex flex-col gap-1">
+					{#each logEntries as r (r.id)}
+						<div class="flex items-baseline gap-3 text-caption">
+							<span class="text-muted-foreground tabular-nums shrink-0">{timeLabel(r.time)}</span>
+							<Badge variant={finishVariant(r.finish)}>{r.finish}</Badge>
+							<span class="text-muted-foreground truncate shrink-0" title={r.id}>{r.id}</span>
+							<span class="text-fg-danger break-words min-w-0">{r.error_message || '(no message)'}</span>
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<Empty>
+					<EmptyHeader>
+						<EmptyTitle class="text-body-sm">No log entries</EmptyTitle>
+						<EmptyDescription class="text-caption">
+							Errors, disconnects and rejections will appear here.
+						</EmptyDescription>
+					</EmptyHeader>
+				</Empty>
+			{/if}
+		</section>
+
+		<div class="card-surface rounded-xl overflow-x-auto">
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>id</TableHead>
+						<TableHead>time</TableHead>
+						<TableHead>finish</TableHead>
+						<TableHead class="text-right">prompt</TableHead>
+						<TableHead class="text-right">cached</TableHead>
+						<TableHead class="text-right">generated</TableHead>
+						<TableHead class="text-right">tok/s</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{#each snapshot.requests.slice(0, REQUEST_LIMIT) as r (r.id)}
+						<TableRow>
+							<TableCell class="text-muted-foreground">{r.id}</TableCell>
+							<TableCell class="tabular-nums">{timeLabel(r.time)}</TableCell>
+							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
+							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
+							<TableCell class="text-right tabular-nums">{r.cached_tokens}</TableCell>
+							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
+							<TableCell class="text-right tabular-nums">{fmt(r.decode_tok_s, 1)}</TableCell>
+						</TableRow>
+					{/each}
+				</TableBody>
+			</Table>
+		</div>
+	{:else}
+		<Empty>
+			<EmptyHeader>
+				<EmptyTitle class="text-body-sm">Loading metrics</EmptyTitle>
+				<EmptyDescription class="text-caption">Waiting for the first snapshot...</EmptyDescription>
+			</EmptyHeader>
+		</Empty>
+	{/if}
+</div>
