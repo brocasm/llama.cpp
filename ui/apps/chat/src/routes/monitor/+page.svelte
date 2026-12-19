@@ -238,7 +238,7 @@
 								cx="32"
 								cy="32"
 								r="28"
-								stroke="#79c0ff"
+								stroke="var(--fill-info)"
 								stroke-width="4"
 								stroke-dasharray={OUTER_CIRC}
 								stroke-dashoffset={OUTER_CIRC * (1 - (progress.isReading ? progress.readPct : 100) / 100)}
@@ -250,7 +250,7 @@
 								cx="32"
 								cy="32"
 								r="20"
-								stroke="#7ee787"
+								stroke="var(--fill-success)"
 								stroke-width="4"
 								stroke-dasharray={INNER_CIRC}
 								stroke-dashoffset={INNER_CIRC * (1 - (progress.isGenerating ? progress.genPct : 0) / 100)}
@@ -277,14 +277,14 @@
 									{(progress.live.prompt_processed ?? 0).toLocaleString()} / {(progress.live.prompt_total ?? progress.live.prompt_tokens ?? 0).toLocaleString()} tokens
 								</span>
 								<span class="text-muted-foreground">{progress.readPct}%</span>
-								<span class="text-[#79c0ff] font-semibold">prefill</span>
+								<span class="text-fg-info font-semibold">prefill</span>
 							</div>
 							<div class="flex items-center gap-2 text-body-sm justify-end">
 								<span class="tabular-nums">
 									{(progress.live.generated ?? 0).toLocaleString()} / {progress.live.max_output_tokens?.toLocaleString() ?? '—'} tokens
 								</span>
 								<span class="text-muted-foreground">{progress.genPct}%</span>
-								<span class="text-[#7ee787] font-semibold">decode</span>
+								<span class="text-fg-success font-semibold">decode</span>
 							</div>
 							<div class="flex items-center gap-2 text-body-sm justify-end text-muted-foreground">
 								<span class="tabular-nums">
@@ -396,7 +396,7 @@
 							<TableCell class="text-right tabular-nums">
 								{#if r.cached_tokens === 0}
 									<div class="flex flex-col items-end">
-										<span class="text-fg-danger">0</span>
+										<span class="text-fg-danger" aria-label="0 tokens cached, full re-read">{r.cached_tokens}</span>
 										<span class="text-caption text-muted-foreground">{coldCause(r, snapshot.requests)}</span>
 									</div>
 								{:else}
@@ -404,8 +404,8 @@
 								{/if}
 							</TableCell>
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
-							<TableCell class="text-right tabular-nums text-[#79c0ff]">{fmt(r.prefill_tok_s, 1)}</TableCell>
-							<TableCell class="text-right tabular-nums text-[#7ee787]">{fmt(r.decode_tok_s, 1)}</TableCell>
+							<TableCell class="text-right tabular-nums text-fg-info">{fmt(r.prefill_tok_s, 1)}</TableCell>
+							<TableCell class="text-right tabular-nums text-fg-success">{fmt(r.decode_tok_s, 1)}</TableCell>
 						</TableRow>
 					{/each}
 				</TableBody>
