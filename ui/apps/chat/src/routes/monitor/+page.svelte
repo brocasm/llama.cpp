@@ -303,16 +303,16 @@
 					<div class="text-heading tabular-nums">{fmtCount(snapshot.totals.prompt_tokens + snapshot.totals.output_tokens)}</div>
 					<div class="grid grid-cols-2 gap-2 text-body-sm">
 						<div class="flex flex-col">
-							<span class="text-caption text-muted-foreground">Prompt</span>
-							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.prompt_tokens)}</span>
+							<span class="text-caption text-muted-foreground">Prefilled</span>
+							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.prompt_tokens - snapshot.totals.cached_tokens)}</span>
+						</div>
+						<div class="flex flex-col">
+							<span class="text-caption text-muted-foreground">Cached</span>
+							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.cached_tokens)}</span>
 						</div>
 						<div class="flex flex-col">
 							<span class="text-caption text-muted-foreground">Decoded</span>
 							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.output_tokens)}</span>
-						</div>
-						<div class="flex flex-col">
-							<span class="text-caption text-muted-foreground">Cache</span>
-							<span class="font-semibold tabular-nums">{fmtCount(snapshot.totals.cached_tokens)}</span>
 						</div>
 						<div class="flex flex-col">
 							<span class="text-caption text-muted-foreground">Cache usage</span>
