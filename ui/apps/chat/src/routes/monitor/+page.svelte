@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Badge } from '@ggml-org/llama-ui/ui/badge';
 	import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@ggml-org/llama-ui/ui/empty';
-	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import {
 		Body as TableBody,
 		Cell as TableCell,
@@ -124,10 +123,9 @@
 	const coldCause = (r: MetricsRequest, requests: MetricsRequest[]): string => {
 		if (r.cached_tokens > 0) return '';
 		const prev = requests.find((p) => p.id !== r.id && p.cache_key === r.cache_key && p.cache_key !== null);
-		if (prev && prev.cached_tokens > 0)
-			return `prefix diverged — same key as ${prev.id.slice(0, 8)} which had ${prev.cached_tokens} cached`;
-		if (r.cache_key === null) return 'no prompt_cache_key — cold start';
-		return 'cache key changed — new session';
+		if (prev && prev.cached_tokens > 0) return 'prefix diverged';
+		if (r.cache_key === null) return 'no key';
+		return 'key changed';
 	};
 
 	const logEntries = $derived.by(() => {
@@ -390,31 +388,24 @@
 					{#each snapshot.requests.slice(0, REQUEST_LIMIT) as r (r.id)}
 						<TableRow>
 							<TableCell class="text-muted-foreground max-w-[120px] truncate" title={r.id}>
-							{(r.id || '').replace(/^chatcmpl-/, '').slice(0, 12)}
-						</TableCell>
+								<code class="rounded bg-muted px-1 py-0.5 text-caption">{(r.id || '').replace(/^chatcmpl-/, '').slice(0, 12)}</code>
+							</TableCell>
 							<TableCell class="tabular-nums">{timeLabel(r.time)}</TableCell>
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
 							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
-							<TableCell class={`text-right tabular-nums ${r.cached_tokens === 0 ? 'text-fg-danger' : ''}`}>
+							<TableCell class="text-right tabular-nums">
 								{#if r.cached_tokens === 0}
-									{@const cause = coldCause(r, snapshot.requests)}
-									<Tooltip.Root>
-										<Tooltip.Trigger>
-											{#snippet child({ props })}
-												<span {...props} class="cursor-help underline decoration-dotted decoration-fg-danger">0 (full read)</span>
-											{/snippet}
-										</Tooltip.Trigger>
-										<Tooltip.Content>
-											<p>{cause || 'cold start'}</p>
-										</Tooltip.Content>
-									</Tooltip.Root>
+									<div class="flex flex-col items-end">
+										<span class="text-fg-danger">0</span>
+										<span class="text-caption text-muted-foreground">{coldCause(r, snapshot.requests)}</span>
+									</div>
 								{:else}
 									{r.cached_tokens}
 								{/if}
 							</TableCell>
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
-							<TableCell class="text-right tabular-nums">{fmt(r.prefill_tok_s, 1)}</TableCell>
-							<TableCell class="text-right tabular-nums">{fmt(r.decode_tok_s, 1)}</TableCell>
+							<TableCell class="text-right tabular-nums text-[#79c0ff]">{fmt(r.prefill_tok_s, 1)}</TableCell>
+							<TableCell class="text-right tabular-nums text-[#7ee787]">{fmt(r.decode_tok_s, 1)}</TableCell>
 						</TableRow>
 					{/each}
 				</TableBody>
