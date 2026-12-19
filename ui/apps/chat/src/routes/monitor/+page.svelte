@@ -250,14 +250,14 @@
 						<div class="flex items-center gap-2 text-body-sm">
 							<span class="text-[#79c0ff] font-semibold w-16 shrink-0">prefill</span>
 							<span class="tabular-nums">
-								{progress.live.prompt_processed.toLocaleString()} / {progress.live.prompt_total.toLocaleString()} tokens
+								{(progress.live.prompt_processed ?? 0).toLocaleString()} / {(progress.live.prompt_total ?? progress.live.prompt_tokens ?? 0).toLocaleString()} tokens
 							</span>
 							<span class="text-muted-foreground">{progress.readPct}%</span>
 						</div>
 						<div class="flex items-center gap-2 text-body-sm">
 							<span class="text-[#7ee787] font-semibold w-16 shrink-0">decode</span>
 							<span class="tabular-nums">
-								{progress.live.generated.toLocaleString()} / {progress.live.max_output_tokens?.toLocaleString() ?? '—'} tokens
+								{(progress.live.generated ?? 0).toLocaleString()} / {progress.live.max_output_tokens?.toLocaleString() ?? '—'} tokens
 							</span>
 							<span class="text-muted-foreground">{progress.genPct}%</span>
 						</div>
