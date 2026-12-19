@@ -57,6 +57,7 @@
 			max_output_tokens: number | null;
 			generated: number;
 			tok_s: number;
+			phase: string | null;
 		};
 		requests: MetricsRequest[];
 		requests_kept: number;
@@ -270,7 +271,9 @@
 								<Badge variant={progress.live.busy ? 'warning' : 'success'}>
 									{progress.live.busy ? 'busy' : 'idle'}
 								</Badge>
-								<span class="text-body-sm font-semibold">{progress.live.state}</span>
+								<span class="text-body-sm font-semibold">
+									{progress.live.phase ?? progress.live.state}
+								</span>
 							</div>
 							<div class="flex items-center gap-2 text-body-sm justify-end">
 								<span class="tabular-nums">
