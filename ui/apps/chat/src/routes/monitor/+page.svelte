@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Badge } from '@ggml-org/llama-ui/ui/badge';
 	import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@ggml-org/llama-ui/ui/empty';
+	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import {
 		Body as TableBody,
 		Cell as TableCell,
@@ -36,6 +37,7 @@
 		finish: string;
 		prompt_tokens: number;
 		cached_tokens: number;
+		cache_key: string | null;
 		output_tokens: number;
 		prompt_ms: number;
 		decode_ms: number;
@@ -116,6 +118,17 @@
 		a && a.n > 0 ? fmt(a[key] as number) : '—';
 	const timeLabel = (epoch: number) =>
 		epoch ? new Date(epoch * 1000).toLocaleTimeString() : '—';
+
+	// requests are newest-first; the previous request with the same cache_key is the next one in the list.
+	// A cached=0 with a warm same-key predecessor means the prompt prefix diverged; otherwise it is a new session/key.
+	const coldCause = (r: MetricsRequest, requests: MetricsRequest[]): string => {
+		if (r.cached_tokens > 0) return '';
+		const prev = requests.find((p) => p.id !== r.id && p.cache_key === r.cache_key && p.cache_key !== null);
+		if (prev && prev.cached_tokens > 0)
+			return `prefix diverged — same key as ${prev.id.slice(0, 8)} which had ${prev.cached_tokens} cached`;
+		if (r.cache_key === null) return 'no prompt_cache_key — cold start';
+		return 'cache key changed — new session';
+	};
 
 	const logEntries = $derived.by(() => {
 		if (!snapshot) return [];
@@ -383,7 +396,21 @@
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
 							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
 							<TableCell class={`text-right tabular-nums ${r.cached_tokens === 0 ? 'text-fg-danger' : ''}`}>
-								{r.cached_tokens === 0 ? '0 (full read)' : r.cached_tokens}
+								{#if r.cached_tokens === 0}
+									{@const cause = coldCause(r, snapshot.requests)}
+									<Tooltip.Root>
+										<Tooltip.Trigger>
+											{#snippet child({ props })}
+												<span {...props} class="cursor-help underline decoration-dotted decoration-fg-danger">0 (full read)</span>
+											{/snippet}
+										</Tooltip.Trigger>
+										<Tooltip.Content>
+											<p>{cause || 'cold start'}</p>
+										</Tooltip.Content>
+									</Tooltip.Root>
+								{:else}
+									{r.cached_tokens}
+								{/if}
 							</TableCell>
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
 							<TableCell class="text-right tabular-nums">{fmt(r.prefill_tok_s, 1)}</TableCell>
