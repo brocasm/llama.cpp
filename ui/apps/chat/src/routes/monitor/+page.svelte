@@ -46,9 +46,25 @@
 
 	interface MetricsSnapshot {
 		engine: { model: string; max_context: number };
-		live: { state: string; busy: boolean; elapsed_s: number; prompt_tokens: number; generated: number; tok_s: number };
+		live: {
+			state: string;
+			busy: boolean;
+			elapsed_s: number;
+			prompt_tokens: number;
+			prompt_processed: number;
+			prompt_total: number;
+			max_output_tokens: number | null;
+			generated: number;
+			tok_s: number;
+		};
 		requests: MetricsRequest[];
 		requests_kept: number;
+		totals: {
+			requests: number;
+			prompt_tokens: number;
+			cached_tokens: number;
+			output_tokens: number;
+		};
 		stats: { decode_tok_s: Aggregate; prompt_tok_s: Aggregate };
 		finish_counts: Record<string, number>;
 	}
@@ -61,11 +77,13 @@
 	let snapshot = $state<MetricsSnapshot | null>(null);
 	let logFilter = $state('');
 	let logQuery = $state('');
+	let lastUpdated = $state('');
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	async function poll() {
 		try {
 			snapshot = await apiFetch<MetricsSnapshot>('/metrics?all_requests=true');
+			lastUpdated = new Date().toLocaleTimeString();
 		} catch {
 			// keep the previous snapshot on poll failures
 		}
@@ -113,6 +131,24 @@
 		const counts = snapshot.finish_counts;
 		return NOTEWORTHY.map((k) => `${k} ${counts[k] || 0}`).join('  ·  ');
 	});
+
+	const progress = $derived.by(() => {
+		if (!snapshot) return null;
+		const live = snapshot.live;
+		const isReading = live.state === 'reading';
+		const isGenerating = live.state === 'generating';
+		const readPct = isReading && live.prompt_total > 0
+			? Math.round((live.prompt_processed / live.prompt_total) * 100)
+			: isGenerating ? 100 : 0;
+		const genPct = isGenerating && live.max_output_tokens
+			? Math.round((live.generated / live.max_output_tokens) * 100)
+			: 0;
+		return { isReading, isGenerating, readPct, genPct, live };
+	});
+
+	// SVG arcs: outer r=28 (circ=175.9), inner r=20 (circ=125.7)
+	const OUTER_CIRC = 175.9;
+	const INNER_CIRC = 125.7;
 </script>
 
 <svelte:head>
@@ -172,9 +208,80 @@
 			</div>
 		</div>
 
+		{#if progress}
+			<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+				<!-- Progression: arc double concentrique -->
+				<div class="card-surface rounded-xl p-4 flex gap-4 items-center">
+					<svg viewBox="0 0 64 64" width="80" height="80" fill="none" class="shrink-0">
+						<circle cx="32" cy="32" r="28" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
+						<circle cx="32" cy="32" r="20" stroke="currentColor" stroke-opacity="0.1" stroke-width="4" />
+						<circle
+							cx="32"
+							cy="32"
+							r="28"
+							stroke="#79c0ff"
+							stroke-width="4"
+							stroke-dasharray={OUTER_CIRC}
+							stroke-dashoffset={OUTER_CIRC * (1 - (progress.isReading ? progress.readPct : 100) / 100)}
+							stroke-linecap="round"
+							transform="rotate(-90 32 32)"
+							class="transition-[stroke-dashoffset] duration-300"
+						/>
+						<circle
+							cx="32"
+							cy="32"
+							r="20"
+							stroke="#7ee787"
+							stroke-width="4"
+							stroke-dasharray={INNER_CIRC}
+							stroke-dashoffset={INNER_CIRC * (1 - (progress.isGenerating ? progress.genPct : 0) / 100)}
+							stroke-linecap="round"
+							transform="rotate(-90 32 32)"
+							class="transition-[stroke-dashoffset] duration-300"
+						/>
+					</svg>
+					<div class="flex flex-col gap-2 min-w-0">
+						<div class="flex items-center gap-2">
+							<span class="text-body-sm font-semibold">{progress.live.state}</span>
+							<Badge variant={progress.live.busy ? 'warning' : 'success'}>
+								{progress.live.busy ? 'busy' : 'idle'}
+							</Badge>
+						</div>
+						<div class="flex items-center gap-2 text-body-sm">
+							<span class="text-[#79c0ff] font-semibold w-16 shrink-0">prefill</span>
+							<span class="tabular-nums">
+								{progress.live.prompt_processed.toLocaleString()} / {progress.live.prompt_total.toLocaleString()} tokens
+							</span>
+							<span class="text-muted-foreground">{progress.readPct}%</span>
+						</div>
+						<div class="flex items-center gap-2 text-body-sm">
+							<span class="text-[#7ee787] font-semibold w-16 shrink-0">decode</span>
+							<span class="tabular-nums">
+								{progress.live.generated.toLocaleString()} / {progress.live.max_output_tokens?.toLocaleString() ?? '—'} tokens
+							</span>
+							<span class="text-muted-foreground">{progress.genPct}%</span>
+						</div>
+					</div>
+				</div>
+
+				<!-- Tokens cumulés -->
+				<div class="card-surface rounded-xl p-4 flex flex-col gap-2">
+					<div class="text-caption text-muted-foreground">Tokens cumulés</div>
+					<div class="text-heading tabular-nums">
+						{(snapshot.totals.prompt_tokens + snapshot.totals.output_tokens).toLocaleString()}
+					</div>
+					<div class="flex gap-4 text-body-sm text-muted-foreground">
+						<span>Prompt <b class="text-foreground tabular-nums">{snapshot.totals.prompt_tokens.toLocaleString()}</b></span>
+						<span>Décodés <b class="text-foreground tabular-nums">{snapshot.totals.output_tokens.toLocaleString()}</b></span>
+						<span>Cache <b class="text-foreground tabular-nums">{snapshot.totals.cached_tokens.toLocaleString()}</b></span>
+					</div>
+				</div>
+			</div>
+		{/if}
+
 		<section class="card-surface rounded-xl p-4 flex flex-col gap-3">
 			<div class="flex items-center gap-3 flex-wrap">
-				<h2 class="text-label font-semibold">Logs</h2>
+				<h2 class="text-label font-semibold">Recent activity</h2>
 				<Select onValueChange={(value) => (logFilter = value)} type="single" value={logFilter}>
 					<SelectTrigger class="h-8 rounded-md px-3 text-body-sm">
 						{logFilter || 'Toutes'}
@@ -234,7 +341,9 @@
 				<TableBody>
 					{#each snapshot.requests.slice(0, REQUEST_LIMIT) as r (r.id)}
 						<TableRow>
-							<TableCell class="text-muted-foreground">{r.id}</TableCell>
+							<TableCell class="text-muted-foreground max-w-[120px] truncate" title={r.id}>
+							{(r.id || '').replace(/^chatcmpl-/, '').slice(0, 12)}
+						</TableCell>
 							<TableCell class="tabular-nums">{timeLabel(r.time)}</TableCell>
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
 							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
@@ -246,6 +355,11 @@
 					{/each}
 				</TableBody>
 			</Table>
+		</div>
+
+		<div class="flex items-center justify-between text-caption text-muted-foreground pt-2">
+			<span>Mis à jour {lastUpdated || '—'}</span>
+			<span>Rafraîchissement auto {POLL_MS / 1000} s</span>
 		</div>
 	{:else}
 		<Empty>
