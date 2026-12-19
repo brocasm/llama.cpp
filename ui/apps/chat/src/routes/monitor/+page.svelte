@@ -45,8 +45,8 @@
 	}
 
 	interface MetricsSnapshot {
-		engine: { model: string };
-		live: { state: string; busy: boolean; elapsed_s: number; generated: number; tok_s: number };
+		engine: { model: string; max_context: number };
+		live: { state: string; busy: boolean; elapsed_s: number; prompt_tokens: number; generated: number; tok_s: number };
 		requests: MetricsRequest[];
 		requests_kept: number;
 		stats: { decode_tok_s: Aggregate; prompt_tok_s: Aggregate };
@@ -102,7 +102,7 @@
 			.filter(
 				(r) =>
 					!q ||
-					r.id.toLowerCase().includes(q) ||
+					(r.id || '').toLowerCase().includes(q) ||
 					(r.error_message || '').toLowerCase().includes(q)
 			)
 			.slice(0, LOG_LIMIT);
@@ -226,8 +226,8 @@
 						<TableHead>finish</TableHead>
 						<TableHead class="text-right">prompt</TableHead>
 						<TableHead class="text-right">cached</TableHead>
+						<TableHead class="text-right">output</TableHead>
 						<TableHead class="text-right">prefill tok/s</TableHead>
-						<TableHead class="text-right">generated</TableHead>
 						<TableHead class="text-right">tok/s</TableHead>
 					</TableRow>
 				</TableHeader>
@@ -239,8 +239,8 @@
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
 							<TableCell class="text-right tabular-nums">{r.prompt_tokens}</TableCell>
 							<TableCell class="text-right tabular-nums">{r.cached_tokens}</TableCell>
-							<TableCell class="text-right tabular-nums">{fmt(r.prefill_tok_s, 1)}</TableCell>
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
+							<TableCell class="text-right tabular-nums">{fmt(r.prefill_tok_s, 1)}</TableCell>
 							<TableCell class="text-right tabular-nums">{fmt(r.decode_tok_s, 1)}</TableCell>
 						</TableRow>
 					{/each}
