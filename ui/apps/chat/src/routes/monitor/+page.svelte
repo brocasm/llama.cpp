@@ -40,6 +40,7 @@
 		prompt_tokens: number;
 		cached_tokens: number;
 		cache_key: string | null;
+		conversation_id: string | null;
 		output_tokens: number;
 		prompt_ms: number;
 		decode_ms: number;
@@ -70,7 +71,7 @@
 			cached_tokens: number;
 			output_tokens: number;
 		};
-		stats: { decode_tok_s: Aggregate; prompt_tok_s: Aggregate };
+		stats: { decode_tok_s: Aggregate; prompt_tok_s: Aggregate; wall_s: Aggregate };
 		finish_counts: Record<string, number>;
 	}
 
@@ -119,6 +120,8 @@
 	};
 	const agg = (a: Aggregate | undefined, key: keyof Aggregate) =>
 		a && a.n > 0 ? fmt(a[key] as number) : '—';
+	const trunc = (s: string | null | undefined, n = 16) =>
+		!s ? '—' : s.length > n ? s.slice(0, n) + '…' : s;
 	const timeLabel = (epoch: number) =>
 		epoch ? new Date(epoch * 1000).toLocaleTimeString() : '—';
 
@@ -254,7 +257,7 @@
 	</div>
 
 	{#if snapshot}
-		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7">
 			<div class="card-surface rounded-xl p-4">
 				<div class="text-caption text-muted-foreground">Model</div>
 				<div class="text-body-sm font-semibold truncate" title={snapshot.engine.model}>
@@ -266,9 +269,15 @@
 				<div class="text-body-sm font-semibold tabular-nums">{snapshot.requests_kept}</div>
 			</div>
 			<div class="card-surface rounded-xl p-4">
-				<div class="text-caption text-muted-foreground">Last wall time</div>
+				<div class="text-caption text-muted-foreground">Wall time</div>
 				<div class="text-body-sm font-semibold tabular-nums">
-					{fmt(snapshot.requests[0]?.duration_s ?? 0, 2)} s
+					mean {agg(snapshot.stats.wall_s, 'mean')} s · last {fmt(snapshot.requests[0]?.duration_s ?? 0, 2)} s
+				</div>
+			</div>
+			<div class="card-surface rounded-xl p-4">
+				<div class="text-caption text-muted-foreground">Cold cache</div>
+				<div class="text-body-sm font-semibold tabular-nums">
+					{snapshot.requests.filter((r) => r.cached_tokens === 0).length}
 				</div>
 			</div>
 			<div class="card-surface rounded-xl p-4">
@@ -284,9 +293,9 @@
 				</div>
 			</div>
 			<div class="card-surface rounded-xl p-4">
-				<div class="text-caption text-muted-foreground">Prompt mean</div>
+				<div class="text-caption text-muted-foreground">Prompt tok/s</div>
 				<div class="text-body-sm font-semibold tabular-nums">
-					{agg(snapshot.stats.prompt_tok_s, 'mean')} tok/s
+					mean {agg(snapshot.stats.prompt_tok_s, 'mean')} · last {fmt(snapshot.requests[0]?.prefill_tok_s ?? 0, 1)}
 				</div>
 			</div>
 		</div>
@@ -472,6 +481,8 @@
 				<TableHeader>
 					<TableRow>
 						<TableHead>id</TableHead>
+						<TableHead>conv</TableHead>
+						<TableHead>key</TableHead>
 						<TableHead>time</TableHead>
 						<TableHead>finish</TableHead>
 						<TableHead class="text-right">prompt</TableHead>
@@ -479,6 +490,7 @@
 						<TableHead class="text-right">output</TableHead>
 						<TableHead class="text-right">prefill tok/s</TableHead>
 						<TableHead class="text-right">tok/s</TableHead>
+						<TableHead class="text-right">wall s</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -486,6 +498,12 @@
 						<TableRow>
 							<TableCell class="text-muted-foreground max-w-[120px] truncate" title={r.id}>
 								<code class="rounded bg-muted px-1 py-0.5 text-caption">{(r.id || '').replace(/^chatcmpl-/, '').slice(0, 12)}</code>
+							</TableCell>
+							<TableCell class="text-muted-foreground max-w-[140px] truncate" title={r.conversation_id ?? ''}>
+								<code class="rounded bg-muted px-1 py-0.5 text-caption">{trunc(r.conversation_id)}</code>
+							</TableCell>
+							<TableCell class="text-muted-foreground max-w-[140px] truncate" title={r.cache_key ?? ''}>
+								<code class="rounded bg-muted px-1 py-0.5 text-caption">{trunc(r.cache_key)}</code>
 							</TableCell>
 							<TableCell class="tabular-nums">{timeLabel(r.time)}</TableCell>
 							<TableCell><Badge variant={finishVariant(r.finish)}>{r.finish}</Badge></TableCell>
@@ -503,6 +521,7 @@
 							<TableCell class="text-right tabular-nums">{r.output_tokens}</TableCell>
 							<TableCell class="text-right tabular-nums text-fg-info">{fmt(r.prefill_tok_s, 1)}</TableCell>
 							<TableCell class="text-right tabular-nums text-fg-success">{fmt(r.decode_tok_s, 1)}</TableCell>
+							<TableCell class="text-right tabular-nums">{fmt(r.duration_s, 2)}</TableCell>
 						</TableRow>
 					{/each}
 				</TableBody>
